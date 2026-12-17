@@ -232,6 +232,13 @@
 <body>
 <div class="wrap">
 
+  <div id="noJs" style="background:#fff1d6;border:4px solid #b36b00;border-radius:14px;padding:16px 20px;margin-bottom:14px;font-size:1.2rem;font-weight:bold;color:#5a3300">
+    ⚠ いまの画面では、カレンダーが動きません。<br>
+    ファイルの「プレビュー」で開いていると、ボタンが働きません。<br>
+    パソコンでは、ファイルをダブルクリックして Edge か Chrome で開いてください。<br>
+    iPad・iPhone では、Safari でインターネットのアドレス（URL）から開いてください。
+  </div>
+
   <header class="top">
     <h1>出勤簿</h1>
     <div class="who"><span class="company" id="whoCompany"></span>氏名：<b id="whoName">（未設定）</b></div>
@@ -830,6 +837,7 @@
     if (e.key === "Escape") { closeConfirm(); if (data.name) $("setOv").classList.remove("show"); }
   });
 
+  var nj = document.getElementById("noJs"); if (nj) nj.remove();
   render();
   restoreFileHandle();
   if (!data.name) openSettings(true);
