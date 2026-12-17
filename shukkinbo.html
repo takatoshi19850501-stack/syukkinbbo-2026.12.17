@@ -123,6 +123,7 @@
     align-items: center; justify-content: center; z-index: 50; padding: 16px;
   }
   .overlay.show { display: flex; }
+  #confirmOv { z-index: 60; }
   .dialog {
     background: #fff; border-radius: 16px; padding: 26px; max-width: 560px; width: 100%;
     border: 4px solid #111; max-height: 92vh; overflow: auto;
@@ -150,6 +151,39 @@
   .toast.show { display: flex; }
   .toast button { min-height: 48px; padding: 6px 16px; background: #fff; color: #111; border-color: #fff; }
 
+  /* ===== 保存状態 ===== */
+  .savestate {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px;
+    font-size: 1rem; font-weight: bold; margin-bottom: 10px; padding: 8px 14px;
+    border-radius: 10px; background: #e5f4e7; color: #0b5d1e; border: 2px solid #0b5d1e;
+  }
+  .savestate.warn { background: #fff1d6; color: #6b3d00; border-color: #b36b00; }
+  .savestate button { min-height: 48px; padding: 6px 16px; font-size: 1rem; }
+  .who .company { font-size: 1.1rem; font-weight: bold; margin-right: 18px; }
+
+  /* ===== 設定画面 ===== */
+  .dialog.wide { max-width: 720px; }
+  .dialog h3 { font-size: 1.2rem; margin: 0 0 8px; }
+  .dialog label.f { display: block; font-size: 1rem; font-weight: bold; margin: 12px 0 4px; }
+  .dialog input[type=date] {
+    font: inherit; font-size: 1.1rem; padding: 8px; border: 3px solid #111; border-radius: 10px;
+  }
+  .chol-form { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 14px; align-items: end; }
+  .chol-form .full { grid-column: 1 / -1; }
+  .chol-form input[type=date] { width: 100%; }
+  .chol-form .chk { display: flex; align-items: center; gap: 10px; font-size: 1.05rem; font-weight: bold; cursor: pointer; }
+  .chol-form .chk input { width: 28px; height: 28px; }
+  .chol-list { list-style: none; padding: 0; margin: 12px 0 0; }
+  .chol-list li {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    border: 2px solid #999; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px; font-size: 1.05rem;
+    background: var(--sun-bg);
+  }
+  .chol-list li button { min-height: 44px; padding: 4px 14px; font-size: 1rem; background: #fff; color: var(--stamp); border-color: var(--stamp); }
+  .chol-list .none { background: #f3f3f3; color: #444; }
+  .note-ng { color: #8a0000; font-weight: bold; font-size: 1rem; }
+  @media (max-width: 600px) { .chol-form { grid-template-columns: 1fr; } }
+
   /* ===== 印刷専用 ===== */
   .print-head, .print-foot { display: none; }
 
@@ -168,7 +202,7 @@
     body { background: #fff; }
     * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .wrap { max-width: none; padding: 0; }
-    header.top, .monthbar, .status, .hint, .actions, .toast, .overlay { display: none !important; }
+    header.top, .monthbar, .status, .savestate, .hint, .actions, .toast, .overlay { display: none !important; }
     .print-head {
       display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 4mm;
     }
@@ -200,7 +234,7 @@
 
   <header class="top">
     <h1>出勤簿</h1>
-    <div class="who">氏名：<b id="whoName">（未設定）</b></div>
+    <div class="who"><span class="company" id="whoCompany"></span>氏名：<b id="whoName">（未設定）</b></div>
   </header>
 
   <div class="monthbar" aria-label="年月の選択">
@@ -217,14 +251,16 @@
       <span><i style="background:var(--done-bg);border-color:var(--stamp);border-width:3px"></i>押印済み</span>
       <span><i style="background:#fff;border-style:dashed"></i>未押印</span>
       <span><i style="background:var(--sat-bg)"></i>土曜日</span>
-      <span><i style="background:var(--sun-bg)"></i>日曜・祝日</span>
+      <span><i style="background:var(--sun-bg)"></i>日曜・祝日・会社の休日</span>
     </div>
   </div>
+
+  <div class="savestate" id="saveState" role="status" aria-live="polite"></div>
 
   <div class="print-head">
     <div>
       <h2 id="pTitle">出勤簿</h2>
-      <div class="meta" style="text-align:left;margin-top:2mm">氏名：<b id="pName"></b>　　出勤日数：<b id="pCount"></b> 日</div>
+      <div class="meta" style="text-align:left;margin-top:2mm"><span id="pCompanyWrap">会社名：<b id="pCompany"></b>　　</span>氏名：<b id="pName"></b>　　出勤日数：<b id="pCount"></b> 日</div>
     </div>
     <div class="approve">
       <div><span>承認</span><i></i></div>
@@ -241,7 +277,7 @@
 
   <div class="actions">
     <button id="printBtn">🖨 印刷する</button>
-    <button class="sub" id="settingBtn">⚙ 名前・保存の設定</button>
+    <button class="sub" id="settingBtn">⚙ 設定（名前・会社・休日・保存）</button>
   </div>
 </div>
 
@@ -259,22 +295,59 @@
 
 <!-- 設定ダイアログ -->
 <div class="overlay" id="setOv" role="dialog" aria-modal="true">
-  <div class="dialog">
-    <h2>名前の設定</h2>
-    <p style="font-size:1rem">印鑑に入れる名前（苗字）を入力してください。</p>
+  <div class="dialog wide">
+    <h2>設定</h2>
+
+    <h3>① 名前と会社名</h3>
+    <label class="f" for="nameInput">印鑑に入れる名前（苗字）</label>
     <input type="text" id="nameInput" maxlength="8" placeholder="例：山田">
     <div class="preview"><span id="namePreview"></span><span>← 印鑑はこのように押されます</span></div>
+    <label class="f" for="companyInput">会社名（なくても使えます）</label>
+    <input type="text" id="companyInput" maxlength="40" placeholder="例：株式会社〇〇">
     <div class="btns">
-      <button id="nameSave">この名前で決定</button>
+      <button id="nameSave">名前と会社名を決定</button>
     </div>
-    <div id="backupArea">
+
+    <div id="moreArea">
       <hr>
-      <h2 style="font-size:1.2rem">記録の保存（バックアップ）</h2>
-      <small>押印の記録は、このパソコンのブラウザに自動で保存されています。<br>
-        念のため、ときどき「ファイルに保存」をしておくと安心です。<br>
-        パソコンを替えたときは「ファイルから読み込み」で元に戻せます。</small>
+      <h3>② 会社で決めた休日</h3>
+      <small>年末年始・夏季休暇・創立記念日など、会社のお休みを入れると、カレンダーに赤色で表示されます。</small>
+      <div class="chol-form">
+        <div class="full">
+          <label class="f" for="cholName">休日の名前</label>
+          <input type="text" id="cholName" maxlength="20" placeholder="例：年末年始休暇">
+        </div>
+        <div>
+          <label class="f" for="cholFrom">お休みの日（はじめ）</label>
+          <input type="date" id="cholFrom">
+        </div>
+        <div>
+          <label class="f" for="cholTo">終わりの日（1日だけなら空けたまま）</label>
+          <input type="date" id="cholTo">
+        </div>
+        <label class="chk full"><input type="checkbox" id="cholYearly"> 毎年同じ日にお休みにする</label>
+        <div class="full"><button id="cholAdd">＋ この休日を追加</button></div>
+      </div>
+      <ul class="chol-list" id="cholList"></ul>
+
+      <hr>
+      <h3>③ 記録の自動保存</h3>
+      <small>押印の記録は、押したときに自動で保存されます（このパソコンのブラウザの中）。<br>
+        さらに「保存ファイル」を決めておくと、押印のたびにそのファイルにも自動で書き込まれるので安心です。</small>
+      <div id="fsArea">
+        <p id="fsInfo" style="font-size:1.05rem;margin:8px 0"></p>
+        <div class="btns" style="justify-content:flex-start">
+          <button id="fsPick">📁 自動保存するファイルを決める</button>
+          <button class="sub" id="fsStop">自動保存ファイルをやめる</button>
+        </div>
+      </div>
+      <p class="note-ng" id="fsNg" hidden>このブラウザは「ファイルへの自動保存」に対応していません。Microsoft Edge か Google Chrome で開くと使えます。（ブラウザの中への自動保存は行われています）</p>
+
+      <hr>
+      <h3>④ バックアップ・パソコンの引っ越し</h3>
+      <small>パソコンを替えたときは、保存ファイルを「ファイルから読み込み」で元に戻せます。</small>
       <div class="btns" style="justify-content:flex-start">
-        <button class="sub" id="exportBtn">💾 ファイルに保存</button>
+        <button class="sub" id="exportBtn">💾 今の記録をファイルに書き出す</button>
         <button class="sub" id="importBtn">📂 ファイルから読み込み</button>
         <input type="file" id="importFile" accept=".json,application/json" hidden>
       </div>
@@ -296,21 +369,170 @@
   var YEAR_MIN = 2020, YEAR_MAX = 2050;
 
   /* ---------- データ保存 ---------- */
+  function normalize(d) {
+    return {
+      name: typeof d.name === "string" ? d.name : "",
+      company: typeof d.company === "string" ? d.company : "",
+      records: d.records && typeof d.records === "object" ? d.records : {},
+      companyHolidays: Array.isArray(d.companyHolidays) ? d.companyHolidays : []
+    };
+  }
   function load() {
     try {
       var d = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (d && typeof d === "object") { d.records = d.records || {}; return d; }
+      if (d && typeof d === "object") { return normalize(d); }
     } catch (e) {}
-    return { name: "", records: {} };
+    return normalize({});
   }
   var data = load();
   var storageOk = true;
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); storageOk = true; }
     catch (e) {
-      if (storageOk) alert("記録を保存できませんでした。設定から「ファイルに保存」を行ってください。");
+      if (storageOk) alert("記録を保存できませんでした。設定から「今の記録をファイルに書き出す」を行ってください。");
       storageOk = false;
     }
+    lastSaved = new Date();
+    fileWrite();
+    showSaveState();
+  }
+  var lastSaved = null;
+
+  /* ---------- ファイルへの自動保存（Edge / Chrome） ---------- */
+  var fsSupported = typeof window.showSaveFilePicker === "function" && typeof indexedDB !== "undefined";
+  var fileHandle = null, fileState = "none"; // none | ok | needPermission | error
+  var fileSavedAt = null, writing = null, pendingWrite = false;
+
+  function idb(mode, fn) {
+    return new Promise(function (resolve, reject) {
+      var req = indexedDB.open("shukkinbo-db", 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore("kv"); };
+      req.onerror = function () { reject(req.error); };
+      req.onsuccess = function () {
+        var db = req.result, tx, r;
+        try { tx = db.transaction("kv", mode); r = fn(tx.objectStore("kv")); }
+        catch (e) { db.close(); reject(e); return; }
+        tx.oncomplete = function () { db.close(); resolve(r && r.result); };
+        tx.onerror = function () { db.close(); reject(tx.error); };
+      };
+    });
+  }
+  function fileWrite() {
+    if (!fileHandle || fileState !== "ok") return;
+    if (writing) { pendingWrite = true; return; }
+    var text = JSON.stringify(data, null, 2);
+    writing = fileHandle.createWritable().then(function (w) {
+      return w.write(text).then(function () { return w.close(); });
+    }).then(function () {
+      fileSavedAt = new Date();
+    }).catch(function () {
+      fileState = "error";
+    }).then(function () {
+      writing = null;
+      showSaveState();
+      if (pendingWrite) { pendingWrite = false; fileWrite(); }
+    });
+  }
+  function hm(t) { return t.getHours() + "時" + ("0" + t.getMinutes()).slice(-2) + "分"; }
+  function showSaveState() {
+    var el = document.getElementById("saveState");
+    if (!el) return;
+    var fname = fileHandle ? fileHandle.name : "";
+    el.classList.remove("warn");
+    if (fileHandle && (fileState === "needPermission" || fileState === "error")) {
+      el.classList.add("warn");
+      el.innerHTML = "⚠ ファイル「" + esc(fname) + "」への自動保存が止まっています。（ブラウザの中には保存されています）" +
+        ' <button id="fsResume">自動保存を再開する</button>';
+      document.getElementById("fsResume").onclick = resumeFile;
+    } else if (fileHandle && fileState === "ok") {
+      el.textContent = "✓ 自動保存中：ファイル「" + fname + "」" + (fileSavedAt ? "（" + hm(fileSavedAt) + " に保存しました）" : "");
+    } else {
+      el.textContent = "✓ 押印は自動で保存されます" + (lastSaved ? "（" + hm(lastSaved) + " に保存しました）" : "");
+    }
+    updateFsInfo();
+  }
+  function updateFsInfo() {
+    var info = document.getElementById("fsInfo");
+    if (!info) return;
+    if (!fsSupported) {
+      document.getElementById("fsArea").hidden = true;
+      document.getElementById("fsNg").hidden = false;
+      return;
+    }
+    if (fileHandle) {
+      info.textContent = "今の保存ファイル：「" + fileHandle.name + "」" + (fileState === "ok" ? "（自動保存中）" : "（停止中）");
+      document.getElementById("fsPick").textContent = "📁 保存ファイルを変える";
+      document.getElementById("fsStop").hidden = false;
+    } else {
+      info.textContent = "保存ファイルはまだ決まっていません。";
+      document.getElementById("fsPick").textContent = "📁 自動保存するファイルを決める";
+      document.getElementById("fsStop").hidden = true;
+    }
+  }
+  function pickFile() {
+    window.showSaveFilePicker({
+      suggestedName: "出勤簿_記録" + (data.name ? "_" + data.name : "") + ".json",
+      types: [{ description: "出勤簿の記録", accept: { "application/json": [".json"] } }]
+    }).then(function (h) {
+      fileHandle = h; fileState = "ok";
+      return idb("readwrite", function (st) { return st.put(h, "file"); }).catch(function () {});
+    }).then(function () {
+      if (!fileHandle) return;
+      fileWrite();
+      showToast("これから押印のたびに「" + fileHandle.name + "」へ自動保存します。", null);
+    }).catch(function (e) { if (e && e.name !== "AbortError") alert("ファイルを決められませんでした。"); });
+  }
+  function stopFile() {
+    fileHandle = null; fileState = "none";
+    idb("readwrite", function (st) { return st.delete("file"); }).catch(function () {});
+    showSaveState();
+  }
+  function resumeFile() {
+    if (!fileHandle) return;
+    var p = fileHandle.requestPermission ? fileHandle.requestPermission({ mode: "readwrite" }) : Promise.resolve("granted");
+    p.then(function (r) {
+      if (r === "granted") { fileState = "ok"; fileWrite(); showToast("ファイルへの自動保存を再開しました。", null); }
+      else { fileState = "needPermission"; showSaveState(); }
+    }).catch(function () { fileState = "error"; showSaveState(); });
+  }
+  function restoreFileHandle() {
+    if (!fsSupported) { showSaveState(); return; }
+    idb("readonly", function (st) { return st.get("file"); }).then(function (h) {
+      if (!h) { showSaveState(); return; }
+      fileHandle = h;
+      var q = h.queryPermission ? h.queryPermission({ mode: "readwrite" }) : Promise.resolve("granted");
+      return q.then(function (r) {
+        fileState = r === "granted" ? "ok" : "needPermission";
+        showSaveState();
+      });
+    }).catch(function () { showSaveState(); });
+  }
+
+  /* ---------- 会社の休日 ---------- */
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+  function companyHolidayName(y, m, d) {
+    var list = data.companyHolidays, ds = y + "-" + pad(m) + "-" + pad(d), md = m * 100 + d;
+    for (var i = 0; i < list.length; i++) {
+      var h = list[i], to = h.to || h.from;
+      if (h.yearly) {
+        var f = +h.from.slice(5, 7) * 100 + +h.from.slice(8, 10);
+        var t = +to.slice(5, 7) * 100 + +to.slice(8, 10);
+        if (f <= t ? (md >= f && md <= t) : (md >= f || md <= t)) return h.name;
+      } else if (ds >= h.from && ds <= to) return h.name;
+    }
+    return "";
+  }
+  function jpDate(s) { return +s.slice(0, 4) + "年" + +s.slice(5, 7) + "月" + +s.slice(8, 10) + "日"; }
+  function jpMD(s) { return +s.slice(5, 7) + "月" + +s.slice(8, 10) + "日"; }
+  function renderCholList() {
+    var ul = document.getElementById("cholList");
+    var list = data.companyHolidays;
+    if (!list.length) { ul.innerHTML = '<li class="none">まだ登録されていません。</li>'; return; }
+    ul.innerHTML = list.map(function (h, i) {
+      var f = h.yearly ? "毎年 " + jpMD(h.from) : jpDate(h.from);
+      var t = h.to && h.to !== h.from ? "〜" + (h.yearly ? jpMD(h.to) : jpDate(h.to)) : "";
+      return '<li><span><b>' + esc(h.name) + '</b>　' + f + t + '</span><button data-i="' + i + '">削除</button></li>';
+    }).join("");
   }
   function ymKey(y, m) { return y + "-" + (m < 10 ? "0" : "") + m; }
 
@@ -431,7 +653,7 @@
     var isThisMonth = now.getFullYear() === y && now.getMonth() + 1 === m;
     for (var d = 1; d <= days; d++) {
       var wd = (first + d - 1) % 7;
-      var hn = hol[m + "-" + d];
+      var hn = hol[m + "-" + d] || companyHolidayName(y, m, d);
       var r = rec[d];
       var cls = "day" + (wd === 0 ? " sun" : wd === 6 ? " sat" : "") + (hn ? " hol" : "") + (r ? " stamped" : "") + (isThisMonth && now.getDate() === d ? " today" : "");
       var label = m + "月" + d + "日 " + WEEK[wd] + "曜日" + (hn ? " " + hn : "") + (r ? " 押印済み" : " 未押印");
@@ -447,6 +669,9 @@
     var cnt = Object.keys(rec).length;
     $("countNum").textContent = cnt;
     $("whoName").textContent = data.name || "（未設定）";
+    $("whoCompany").textContent = data.company || "";
+    $("pCompany").textContent = data.company || "";
+    $("pCompanyWrap").style.display = data.company ? "" : "none";
     $("pTitle").textContent = "出勤簿　" + y + "年 " + m + "月";
     $("pName").textContent = data.name || "";
     $("pCount").textContent = cnt;
@@ -529,8 +754,11 @@
   function updatePreview() { $("namePreview").innerHTML = stampSVG($("nameInput").value.trim() || "印"); }
   function openSettings(first) {
     $("nameInput").value = data.name || "";
+    $("companyInput").value = data.company || "";
     updatePreview();
-    $("backupArea").style.display = first ? "none" : "";
+    renderCholList();
+    updateFsInfo();
+    $("moreArea").style.display = first ? "none" : "";
     $("setOv").classList.add("show");
     $("nameInput").focus();
   }
@@ -538,12 +766,36 @@
   $("nameSave").addEventListener("click", function () {
     var v = $("nameInput").value.trim();
     if (!v) { alert("名前を入力してください。"); $("nameInput").focus(); return; }
-    data.name = v; save(); render();
-    $("setOv").classList.remove("show");
-    showToast("名前を「" + v + "」に設定しました。", null);
+    var wasFirst = $("moreArea").style.display === "none";
+    data.name = v; data.company = $("companyInput").value.trim(); save(); render();
+    if (wasFirst) $("setOv").classList.remove("show");
+    showToast("名前と会社名を決定しました。", null);
   });
   $("setClose").addEventListener("click", function () { $("setOv").classList.remove("show"); });
   $("settingBtn").addEventListener("click", function () { openSettings(false); });
+
+  $("cholAdd").addEventListener("click", function () {
+    var name = $("cholName").value.trim(), from = $("cholFrom").value, to = $("cholTo").value;
+    if (!name) { alert("休日の名前を入力してください。"); $("cholName").focus(); return; }
+    if (!from) { alert("お休みの日（はじめ）を選んでください。"); $("cholFrom").focus(); return; }
+    var yearly = $("cholYearly").checked;
+    if (to && to < from && !yearly) { alert("終わりの日が、はじめの日より前になっています。"); return; }
+    data.companyHolidays.push({ name: name, from: from, to: to && to !== from ? to : "", yearly: yearly });
+    save(); render(); renderCholList();
+    $("cholName").value = ""; $("cholFrom").value = ""; $("cholTo").value = ""; $("cholYearly").checked = false;
+    showToast("「" + name + "」を追加しました。", null);
+  });
+  $("cholList").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-i]"); if (!b) return;
+    var i = +b.dataset.i, h = data.companyHolidays[i];
+    askConfirm("「" + h.name + "」を休日から削除しますか？", function () {
+      data.companyHolidays.splice(i, 1); save(); render(); renderCholList();
+    }, "はい、削除する");
+  });
+  $("fsPick").addEventListener("click", pickFile);
+  $("fsStop").addEventListener("click", function () {
+    askConfirm("ファイルへの自動保存をやめますか？（ブラウザの中への保存は続きます）", stopFile, "はい、やめる");
+  });
 
   $("exportBtn").addEventListener("click", function () {
     var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
@@ -563,7 +815,9 @@
         var d = JSON.parse(reader.result);
         if (!d || typeof d.records !== "object") throw new Error();
         askConfirm("ファイルの記録を読み込みます。今の記録は置き換わります。よろしいですか？", function () {
-          data = { name: d.name || data.name, records: d.records };
+          var nd = normalize(d);
+          if (!nd.name) nd.name = data.name;
+          data = nd;
           save(); render(); $("setOv").classList.remove("show");
           showToast("記録を読み込みました。", null);
         }, "はい、読み込む");
@@ -577,6 +831,7 @@
   });
 
   render();
+  restoreFileHandle();
   if (!data.name) openSettings(true);
 })();
 </script>
