@@ -128,7 +128,7 @@
     align-items: center; justify-content: center; z-index: 50; padding: 16px;
   }
   .overlay.show { display: flex; }
-  #confirmOv { z-index: 60; }
+  #confirmOv, #printOv { z-index: 60; }
   .dialog {
     background: #fff; border-radius: 16px; padding: 26px; max-width: 560px; width: 100%;
     border: 4px solid #111; max-height: 92vh; overflow: auto;
@@ -294,6 +294,21 @@
 </div>
 
 <!-- 確認ダイアログ -->
+<!-- 印刷ダイアログ（iPad・iPhone用） -->
+<div class="overlay" id="printOv" role="dialog" aria-modal="true">
+  <div class="dialog">
+    <h2>印刷の準備ができました</h2>
+    <p>A4横の出勤簿（PDF）を作りました。<br>
+      下の青いボタンを押すと出てくる画面で、<b>「プリント」</b>を選んでください。</p>
+    <p style="font-size:1rem">「プリント」が見つからないときは、出てきた画面を上へ動かすと出てきます。<br>
+      プリンタの設定で用紙を選べるときは「A4」を選んでください。</p>
+    <div class="btns">
+      <button class="sub" id="printCancel">やめる</button>
+      <button id="printGo">🖨 印刷の画面を開く</button>
+    </div>
+  </div>
+</div>
+
 <div class="overlay" id="confirmOv" role="dialog" aria-modal="true">
   <div class="dialog">
     <h2 id="cTitle">確認</h2>
@@ -760,7 +775,148 @@
   monthSel.addEventListener("change", function () { go(cur.y, +monthSel.value); });
 
   /* ---------- 印刷 ---------- */
-  $("printBtn").addEventListener("click", function () { window.print(); });
+  var ua = navigator.userAgent;
+  var isIOS = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  var pdfFile = null;
+  $("printBtn").addEventListener("click", function () {
+    if (!isIOS) { window.print(); return; }
+    try { pdfFile = makePdfFile(); } catch (e) { alert("印刷用の出勤簿を作れませんでした。"); return; }
+    $("toast").classList.remove("show");
+    $("printOv").classList.add("show");
+    $("printGo").focus();
+  });
+  $("printCancel").addEventListener("click", function () { $("printOv").classList.remove("show"); });
+  $("printGo").addEventListener("click", function () {
+    $("printOv").classList.remove("show");
+    if (!pdfFile) return;
+    if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+      navigator.share({ files: [pdfFile], title: pdfFile.name }).catch(function (e) {
+        if (e && e.name !== "AbortError") openPdf(pdfFile);
+      });
+    } else {
+      openPdf(pdfFile);
+    }
+  });
+  function openPdf(file) {
+    var url = URL.createObjectURL(file);
+    var a = document.createElement("a");
+    a.href = url; a.target = "_blank"; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+  }
+
+  /* ---------- A4横の出勤簿をPDFにする（iPad・iPhone用） ---------- */
+  function drawPrintCanvas() {
+    var S = 8.4; // 1mm あたりのピクセル数（約213dpi）
+    var W = 297, H = 210, M = 10;
+    var cv = document.createElement("canvas");
+    cv.width = Math.round(W * S); cv.height = Math.round(H * S);
+    var c = cv.getContext("2d");
+    var FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","BIZ UDPGothic","Meiryo",sans-serif';
+    var MINCHO = '"Hiragino Mincho ProN","Yu Mincho","MS Mincho",serif';
+    c.scale(S, S);
+    c.fillStyle = "#fff"; c.fillRect(0, 0, W, H);
+    c.textBaseline = "alphabetic";
+    function txt(t, x, y, size, color, bold, align, font) {
+      c.font = (bold ? "bold " : "") + size + "px " + (font || FONT);
+      c.fillStyle = color || "#111"; c.textAlign = align || "left";
+      c.fillText(t, x, y);
+    }
+    function fitTxt(t, x, y, size, maxW, color, bold) {
+      c.font = (bold ? "bold " : "") + size + "px " + FONT;
+      var w = c.measureText(t).width;
+      if (w > maxW) size = size * maxW / w;
+      txt(t, x, y, size, color, bold);
+    }
+    var y0 = cur.y, m0 = cur.m, rec = data.records[ymKey(y0, m0)] || {};
+    var hol = holidaysOf(y0);
+    var first = new Date(y0, m0 - 1, 1).getDay(), days = new Date(y0, m0, 0).getDate();
+    var weeks = Math.ceil((first + days) / 7);
+    var cnt = Object.keys(rec).length;
+
+    // 見出し
+    txt("出勤簿　" + y0 + "年 " + m0 + "月", M, M + 9, 9, "#111", true);
+    var info = (data.company ? "会社名：" + data.company + "　　" : "") + "氏名：" + (data.name || "") + "　　出勤日数：" + cnt + " 日";
+    fitTxt(info, M, M + 19, 5, 190, "#111", false);
+    // 承認欄
+    var bw = 22, bx = W - M - bw * 3, by = M - 2;
+    c.strokeStyle = "#000"; c.lineWidth = 0.4;
+    ["承認", "確認", "本人"].forEach(function (l, i) {
+      c.strokeRect(bx + i * bw, by, bw, 6); c.strokeRect(bx + i * bw, by + 6, bw, 18);
+      txt(l, bx + i * bw + bw / 2, by + 4.4, 3.4, "#111", false, "center");
+    });
+
+    // カレンダー
+    var gx = M, gy = 37, gw = W - M * 2, hh = 7;
+    var footH = 7, rowH = (H - M - footH - gy - hh) / weeks, colW = gw / 7;
+    var wdBg = ["#b80000", "#333", "#333", "#333", "#333", "#333", "#0040a8"];
+    for (var i = 0; i < 7; i++) {
+      c.fillStyle = wdBg[i]; c.fillRect(gx + i * colW, gy, colW, hh);
+      txt(WEEK[i], gx + i * colW + colW / 2, gy + 5, 4, "#fff", true, "center");
+    }
+    for (var cell = 0; cell < weeks * 7; cell++) {
+      var col = cell % 7, row = Math.floor(cell / 7);
+      var x = gx + col * colW, y = gy + hh + row * rowH, d = cell - first + 1;
+      if (d < 1 || d > days) { c.fillStyle = "#e4e4e0"; c.fillRect(x, y, colW, rowH); continue; }
+      var hn = hol[m0 + "-" + d] || companyHolidayName(y0, m0, d);
+      var red = col === 0 || !!hn, blue = col === 6 && !hn;
+      c.fillStyle = red ? "#ffe6e6" : blue ? "#e3edff" : "#fff";
+      c.fillRect(x, y, colW, rowH);
+      var nc = red ? "#b80000" : blue ? "#0040a8" : "#111";
+      txt(String(d), x + 2, y + 6.2, 5.2, nc, true);
+      c.font = "bold 5.2px " + FONT;
+      txt("(" + WEEK[col] + ")", x + 2.6 + c.measureText(String(d)).width, y + 6.2, 3.4, nc, true);
+      if (hn) fitTxt(hn, x + 2, y + 10.5, 3, colW - 4, "#b80000", true);
+      var r = rec[d];
+      if (r) {
+        var rad = Math.min(rowH * 0.32, colW * 0.3, 9);
+        var cx = x + colW / 2, cy = y + rowH - rad - 1.8;
+        c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2);
+        c.fillStyle = "rgba(255,255,255,.6)"; c.fill();
+        c.strokeStyle = "#d40000"; c.lineWidth = rad * 0.12; c.stroke();
+        var chars = Array.from(r.name || "印").slice(0, 4), n = chars.length;
+        var fs = rad * 2 / 100 * (n <= 1 ? 46 : n === 2 ? 34 : n === 3 ? 25 : 20);
+        var gap = fs * 1.02, st = cy - (gap * (n - 1)) / 2 + fs * 0.36;
+        chars.forEach(function (ch, k) { txt(ch, cx, st + k * gap, fs, "#d40000", true, "center", MINCHO); });
+      }
+    }
+    // 罫線
+    c.strokeStyle = "#000"; c.lineWidth = 0.25;
+    for (var k = 0; k <= 7; k++) { c.beginPath(); c.moveTo(gx + k * colW, gy); c.lineTo(gx + k * colW, gy + hh + rowH * weeks); c.stroke(); }
+    for (var k2 = 0; k2 <= weeks; k2++) { c.beginPath(); c.moveTo(gx, gy + hh + k2 * rowH); c.lineTo(gx + gw, gy + hh + k2 * rowH); c.stroke(); }
+    c.lineWidth = 0.5; c.strokeRect(gx, gy, gw, hh + rowH * weeks);
+    var t = new Date();
+    txt("印刷日：" + t.getFullYear() + "年" + (t.getMonth() + 1) + "月" + t.getDate() + "日", W - M, H - M + 1, 3.4, "#111", false, "right");
+    return cv;
+  }
+  function makePdfFile() {
+    var cv = drawPrintCanvas();
+    var b64 = cv.toDataURL("image/jpeg", 0.9).split(",")[1];
+    var bin = atob(b64), img = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) img[i] = bin.charCodeAt(i);
+    var PW = 841.89, PH = 595.28; // A4横（ポイント）
+    var content = "q " + PW + " 0 0 " + PH + " 0 0 cm /Im0 Do Q";
+    var parts = [], offsets = [], len = 0;
+    function add(x) {
+      var u = typeof x === "string" ? new TextEncoder().encode(x) : x;
+      parts.push(u); len += u.length;
+    }
+    function obj(n, body) { offsets[n] = len; add(n + " 0 obj\n" + body + "\nendobj\n"); }
+    add("%PDF-1.4\n");
+    obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + PW + " " + PH + "] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+    offsets[4] = len;
+    add("4 0 obj\n<< /Type /XObject /Subtype /Image /Width " + cv.width + " /Height " + cv.height +
+      " /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length " + img.length + " >>\nstream\n");
+    add(img); add("\nendstream\nendobj\n");
+    obj(5, "<< /Length " + content.length + " >>\nstream\n" + content + "\nendstream");
+    var xref = len, x = "xref\n0 6\n0000000000 65535 f \n";
+    for (var n = 1; n <= 5; n++) x += ("0000000000" + offsets[n]).slice(-10) + " 00000 n \n";
+    add(x + "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF");
+    var name = "出勤簿_" + cur.y + "年" + cur.m + "月" + (data.name ? "_" + data.name : "") + ".pdf";
+    return new File(parts, name, { type: "application/pdf" });
+  }
 
   /* ---------- 設定 ---------- */
   function updatePreview() { $("namePreview").innerHTML = stampSVG($("nameInput").value.trim() || "印"); }
