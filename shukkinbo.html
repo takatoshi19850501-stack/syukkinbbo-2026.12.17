@@ -1,0 +1,584 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>出勤簿 電子印鑑カレンダー</title>
+<style>
+  :root {
+    --text: #111111;
+    --bg: #ffffff;
+    --page: #f3f3f0;
+    --line: #555555;
+    --sat: #0040a8;
+    --sat-bg: #e3edff;
+    --sun: #b80000;
+    --sun-bg: #ffe6e6;
+    --stamp: #d40000;
+    --done-bg: #fff7d6;
+    --btn: #1f4e8c;
+    --btn-text: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  html { font-size: 20px; }
+  body {
+    margin: 0; background: var(--page); color: var(--text);
+    font-family: "BIZ UDPGothic", "Meiryo", "Yu Gothic UI", "Hiragino Sans", sans-serif;
+    line-height: 1.4;
+  }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+
+  /* ===== ヘッダー ===== */
+  header.top {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 12px; margin-bottom: 14px;
+  }
+  h1 { font-size: 1.6rem; margin: 0; }
+  .who { font-size: 1.1rem; }
+  .who b { font-size: 1.3rem; }
+
+  /* ===== 年月選択 ===== */
+  .monthbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px;
+    background: var(--bg); border: 2px solid var(--line); border-radius: 14px; padding: 14px;
+    margin-bottom: 14px;
+  }
+  .monthbar select {
+    font: inherit; font-size: 1.6rem; font-weight: bold; padding: 6px 10px;
+    border: 3px solid var(--text); border-radius: 10px; background: #fff; color: var(--text);
+    cursor: pointer;
+  }
+  .monthbar .lbl { font-size: 1.6rem; font-weight: bold; }
+  button {
+    font: inherit; font-weight: bold; cursor: pointer; border-radius: 12px;
+    border: 3px solid var(--btn); background: var(--btn); color: var(--btn-text);
+    padding: 12px 20px; font-size: 1.15rem; min-height: 60px;
+  }
+  button.sub { background: #fff; color: var(--btn); }
+  button:hover { filter: brightness(1.12); }
+  button:focus-visible, select:focus-visible, .day:focus-visible { outline: 5px solid #ff9900; outline-offset: 2px; }
+
+  /* ===== 状況表示 ===== */
+  .status {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    margin-bottom: 10px; font-size: 1.15rem;
+  }
+  .count { font-size: 1.4rem; font-weight: bold; }
+  .count em { font-style: normal; color: var(--stamp); font-size: 1.9rem; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 1rem; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { display: inline-block; width: 26px; height: 26px; border: 2px solid var(--line); border-radius: 4px; }
+
+  /* ===== カレンダー ===== */
+  .cal {
+    display: grid; grid-template-columns: repeat(7, 1fr);
+    background: var(--line); gap: 2px; border: 2px solid var(--line);
+  }
+  .wd {
+    background: #333; color: #fff; text-align: center; font-weight: bold;
+    font-size: 1.25rem; padding: 8px 0;
+  }
+  .wd.sun { background: var(--sun); }
+  .wd.sat { background: var(--sat); }
+  .blank { background: #e4e4e0; }
+  .day {
+    position: relative; background: var(--bg); min-height: 172px; padding: 6px 8px;
+    cursor: pointer; user-select: none; border: 0; text-align: left; color: var(--text);
+    border-radius: 0; font-weight: normal; width: 100%;
+    display: flex; flex-direction: column; justify-content: flex-start; align-items: flex-start;
+  }
+  .day:hover { box-shadow: inset 0 0 0 4px #ff9900; filter: none; }
+  .day.sat { background: var(--sat-bg); }
+  .day.sun, .day.hol { background: var(--sun-bg); }
+  .day.stamped { background: var(--done-bg); box-shadow: inset 0 0 0 4px var(--stamp); }
+  .day.today .num::after {
+    content: "今日"; font-size: .75rem; background: #111; color: #fff;
+    padding: 1px 6px; border-radius: 6px; margin-left: 6px; vertical-align: middle;
+  }
+  .num { font-size: 1.6rem; font-weight: bold; line-height: 1.1; }
+  .day.sat .num { color: var(--sat); }
+  .day.sun .num, .day.hol .num { color: var(--sun); }
+  .holname { font-size: .8rem; color: var(--sun); font-weight: bold; margin-top: 2px; min-height: 1.1em; }
+  /* 押印欄：セル内の決まった位置（下中央）に固定 */
+  .slot {
+    position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+    width: 78px; height: 78px;
+  }
+  .slot .empty {
+    width: 100%; height: 100%; border: 3px dashed #777; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: .8rem; color: #555; font-weight: bold;
+  }
+  .slot svg { width: 100%; height: 100%; display: block; }
+  .stamp-anim { animation: pon .25s ease-out; }
+  @keyframes pon { 0% { transform: scale(1.5); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+  .hint { text-align: center; font-size: 1.15rem; margin: 14px 0 6px; font-weight: bold; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin: 16px 0 30px; }
+  .actions button { min-width: 220px; font-size: 1.3rem; }
+
+  /* ===== ダイアログ ===== */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none;
+    align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .dialog {
+    background: #fff; border-radius: 16px; padding: 26px; max-width: 560px; width: 100%;
+    border: 4px solid #111; max-height: 92vh; overflow: auto;
+  }
+  .dialog h2 { margin: 0 0 14px; font-size: 1.5rem; }
+  .dialog p { font-size: 1.2rem; margin: 0 0 16px; }
+  .dialog .btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: flex-end; margin-top: 18px; }
+  .dialog .btns button { min-width: 140px; }
+  .dialog button.danger { background: var(--stamp); border-color: var(--stamp); }
+  .dialog input[type=text] {
+    font: inherit; font-size: 1.5rem; width: 100%; padding: 10px; border: 3px solid #111; border-radius: 10px;
+  }
+  .dialog .preview { display: flex; align-items: center; gap: 16px; margin-top: 12px; font-size: 1rem; }
+  .dialog .preview svg { width: 90px; height: 90px; }
+  .dialog hr { border: 0; border-top: 2px solid #ccc; margin: 22px 0; }
+  .dialog small { font-size: .9rem; display: block; margin-bottom: 10px; }
+
+  /* ===== お知らせ ===== */
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: #111; color: #fff; border-radius: 14px; padding: 14px 18px;
+    font-size: 1.2rem; font-weight: bold; display: none; align-items: center; gap: 16px;
+    z-index: 40; box-shadow: 0 6px 20px rgba(0,0,0,.35); max-width: calc(100% - 32px);
+  }
+  .toast.show { display: flex; }
+  .toast button { min-height: 48px; padding: 6px 16px; background: #fff; color: #111; border-color: #fff; }
+
+  /* ===== 印刷専用 ===== */
+  .print-head, .print-foot { display: none; }
+
+  @media (max-width: 760px) {
+    html { font-size: 17px; }
+    .day { min-height: 124px; padding: 4px; }
+    .slot { width: 52px; height: 52px; bottom: 5px; }
+    .slot .empty { font-size: .6rem; }
+    .holname { font-size: .65rem; }
+    .legend { display: none; }
+  }
+
+  @media print {
+    @page { size: A4 landscape; margin: 10mm; }
+    html { font-size: 12pt; }
+    body { background: #fff; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .wrap { max-width: none; padding: 0; }
+    header.top, .monthbar, .status, .hint, .actions, .toast, .overlay { display: none !important; }
+    .print-head {
+      display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 4mm;
+    }
+    .print-head h2 { margin: 0; font-size: 20pt; }
+    .print-head .meta { font-size: 13pt; text-align: right; }
+    .print-head .meta b { font-size: 15pt; }
+    .approve { display: flex; border: 1.5px solid #000; }
+    .approve div { width: 22mm; text-align: center; border-left: 1.5px solid #000; }
+    .approve div:first-child { border-left: 0; }
+    .approve span { display: block; font-size: 9pt; border-bottom: 1.5px solid #000; padding: 1mm 0; }
+    .approve i { display: block; height: 18mm; }
+    .cal { border: 1.5px solid #000; background: #000; gap: 1px; }
+    .day { min-height: 0; height: 25mm; padding: 1.5mm 2mm; box-shadow: none !important; }
+    .day.stamped { background: #fff; }
+    .day.sat { background: var(--sat-bg); } .day.sun, .day.hol { background: var(--sun-bg); }
+    .day.today .num::after { display: none; }
+    .num { font-size: 14pt; }
+    .holname { font-size: 8pt; }
+    .wd { font-size: 11pt; padding: 1mm 0; }
+    .slot { width: 17mm; height: 17mm; bottom: 1.5mm; }
+    .slot .empty { display: none; }
+    .stamp-anim { animation: none; }
+    .print-foot { display: block; margin-top: 3mm; font-size: 10pt; text-align: right; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>出勤簿</h1>
+    <div class="who">氏名：<b id="whoName">（未設定）</b></div>
+  </header>
+
+  <div class="monthbar" aria-label="年月の選択">
+    <button class="sub" id="prevBtn" aria-label="前の月">◀ 前の月</button>
+    <select id="yearSel" aria-label="年"></select><span class="lbl">年</span>
+    <select id="monthSel" aria-label="月"></select><span class="lbl">月</span>
+    <button class="sub" id="nextBtn" aria-label="次の月">次の月 ▶</button>
+    <button class="sub" id="todayBtn">今月に戻る</button>
+  </div>
+
+  <div class="status">
+    <div class="count">今月の出勤：<em id="countNum">0</em> 日</div>
+    <div class="legend">
+      <span><i style="background:var(--done-bg);border-color:var(--stamp);border-width:3px"></i>押印済み</span>
+      <span><i style="background:#fff;border-style:dashed"></i>未押印</span>
+      <span><i style="background:var(--sat-bg)"></i>土曜日</span>
+      <span><i style="background:var(--sun-bg)"></i>日曜・祝日</span>
+    </div>
+  </div>
+
+  <div class="print-head">
+    <div>
+      <h2 id="pTitle">出勤簿</h2>
+      <div class="meta" style="text-align:left;margin-top:2mm">氏名：<b id="pName"></b>　　出勤日数：<b id="pCount"></b> 日</div>
+    </div>
+    <div class="approve">
+      <div><span>承認</span><i></i></div>
+      <div><span>確認</span><i></i></div>
+      <div><span>本人</span><i></i></div>
+    </div>
+  </div>
+
+  <div class="cal" id="cal" role="grid"></div>
+
+  <div class="print-foot" id="pFoot"></div>
+
+  <p class="hint">出勤した日の「日付」を押すと、印鑑が押されます。<br>もう一度押すと、取り消しできます。</p>
+
+  <div class="actions">
+    <button id="printBtn">🖨 印刷する</button>
+    <button class="sub" id="settingBtn">⚙ 名前・保存の設定</button>
+  </div>
+</div>
+
+<!-- 確認ダイアログ -->
+<div class="overlay" id="confirmOv" role="dialog" aria-modal="true">
+  <div class="dialog">
+    <h2 id="cTitle">確認</h2>
+    <p id="cMsg"></p>
+    <div class="btns">
+      <button class="sub" id="cNo">いいえ</button>
+      <button class="danger" id="cYes">はい、取り消す</button>
+    </div>
+  </div>
+</div>
+
+<!-- 設定ダイアログ -->
+<div class="overlay" id="setOv" role="dialog" aria-modal="true">
+  <div class="dialog">
+    <h2>名前の設定</h2>
+    <p style="font-size:1rem">印鑑に入れる名前（苗字）を入力してください。</p>
+    <input type="text" id="nameInput" maxlength="8" placeholder="例：山田">
+    <div class="preview"><span id="namePreview"></span><span>← 印鑑はこのように押されます</span></div>
+    <div class="btns">
+      <button id="nameSave">この名前で決定</button>
+    </div>
+    <div id="backupArea">
+      <hr>
+      <h2 style="font-size:1.2rem">記録の保存（バックアップ）</h2>
+      <small>押印の記録は、このパソコンのブラウザに自動で保存されています。<br>
+        念のため、ときどき「ファイルに保存」をしておくと安心です。<br>
+        パソコンを替えたときは「ファイルから読み込み」で元に戻せます。</small>
+      <div class="btns" style="justify-content:flex-start">
+        <button class="sub" id="exportBtn">💾 ファイルに保存</button>
+        <button class="sub" id="importBtn">📂 ファイルから読み込み</button>
+        <input type="file" id="importFile" accept=".json,application/json" hidden>
+      </div>
+      <div class="btns"><button class="sub" id="setClose">閉じる</button></div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <span id="toastMsg"></span>
+  <button id="toastUndo">元に戻す</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var STORE_KEY = "shukkinbo-v1";
+  var WEEK = ["日", "月", "火", "水", "木", "金", "土"];
+  var YEAR_MIN = 2020, YEAR_MAX = 2050;
+
+  /* ---------- データ保存 ---------- */
+  function load() {
+    try {
+      var d = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (d && typeof d === "object") { d.records = d.records || {}; return d; }
+    } catch (e) {}
+    return { name: "", records: {} };
+  }
+  var data = load();
+  var storageOk = true;
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(data)); storageOk = true; }
+    catch (e) {
+      if (storageOk) alert("記録を保存できませんでした。設定から「ファイルに保存」を行ってください。");
+      storageOk = false;
+    }
+  }
+  function ymKey(y, m) { return y + "-" + (m < 10 ? "0" : "") + m; }
+
+  /* ---------- 祝日の計算（日本） ---------- */
+  function nthMonday(y, m, n) {
+    var first = new Date(y, m - 1, 1).getDay();
+    var d = 1 + ((8 - first) % 7);
+    return d + (n - 1) * 7;
+  }
+  function shunbun(y) { return Math.floor(20.8431 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); }
+  function shubun(y) { return Math.floor(23.2488 + 0.242194 * (y - 1980) - Math.floor((y - 1980) / 4)); }
+  var holidayCache = {};
+  function holidaysOf(y) {
+    if (holidayCache[y]) return holidayCache[y];
+    var h = {};
+    function add(m, d, name) { h[m + "-" + d] = name; }
+    add(1, 1, "元日");
+    add(1, nthMonday(y, 1, 2), "成人の日");
+    add(2, 11, "建国記念の日");
+    if (y >= 2020) add(2, 23, "天皇誕生日");
+    add(3, shunbun(y), "春分の日");
+    add(4, 29, "昭和の日");
+    add(5, 3, "憲法記念日");
+    add(5, 4, "みどりの日");
+    add(5, 5, "こどもの日");
+    if (y === 2020) add(7, 23, "海の日");
+    else if (y === 2021) add(7, 22, "海の日");
+    else add(7, nthMonday(y, 7, 3), "海の日");
+    if (y === 2020) add(8, 10, "山の日");
+    else if (y === 2021) add(8, 8, "山の日");
+    else add(8, 11, "山の日");
+    add(9, nthMonday(y, 9, 3), "敬老の日");
+    add(9, shubun(y), "秋分の日");
+    if (y === 2020) add(7, 24, "スポーツの日");
+    else if (y === 2021) add(7, 23, "スポーツの日");
+    else add(10, nthMonday(y, 10, 2), "スポーツの日");
+    add(11, 3, "文化の日");
+    add(11, 23, "勤労感謝の日");
+
+    // 振替休日：祝日が日曜なら、その後の最初の平日（祝日でない日）
+    var base = Object.keys(h);
+    base.forEach(function (k) {
+      var p = k.split("-"), dt = new Date(y, p[0] - 1, +p[1]);
+      if (dt.getDay() === 0) {
+        var n = new Date(dt);
+        do { n.setDate(n.getDate() + 1); } while (h[(n.getMonth() + 1) + "-" + n.getDate()]);
+        if (n.getFullYear() === y) add(n.getMonth() + 1, n.getDate(), "振替休日");
+      }
+    });
+    // 国民の休日：前日と翌日が祝日で挟まれた平日
+    for (var t = new Date(y, 0, 2); t.getFullYear() === y; t.setDate(t.getDate() + 1)) {
+      var key = (t.getMonth() + 1) + "-" + t.getDate();
+      if (h[key] || t.getDay() === 0) continue;
+      var a = new Date(t); a.setDate(a.getDate() - 1);
+      var b = new Date(t); b.setDate(b.getDate() + 1);
+      var ka = (a.getMonth() + 1) + "-" + a.getDate(), kb = (b.getMonth() + 1) + "-" + b.getDate();
+      if (h[ka] && h[ka] !== "振替休日" && h[kb] && h[kb] !== "振替休日" && b.getFullYear() === y) add(t.getMonth() + 1, t.getDate(), "国民の休日");
+    }
+    holidayCache[y] = h;
+    return h;
+  }
+
+  /* ---------- 印鑑の絵（SVG） ---------- */
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
+  function stampSVG(name, dateText) {
+    var chars = Array.from(name || "印").slice(0, 4);
+    var n = chars.length;
+    var size = n <= 1 ? 46 : n === 2 ? 34 : n === 3 ? 25 : 20;
+    var gap = size * 1.02;
+    var start = 50 - (gap * (n - 1)) / 2 + size * 0.36;
+    var t = chars.map(function (c, i) {
+      return '<text x="50" y="' + (start + i * gap).toFixed(1) + '" font-size="' + size + '" text-anchor="middle" fill="#d40000" font-weight="bold" font-family="\'Yu Mincho\',\'Hiragino Mincho ProN\',\'MS Mincho\',serif">' + esc(c) + "</text>";
+    }).join("");
+    return '<svg viewBox="0 0 100 100" role="img" aria-label="' + esc(name) + 'の印' + (dateText ? "（" + esc(dateText) + "）" : "") + '">' +
+      '<circle cx="50" cy="50" r="45" fill="rgba(255,255,255,.6)" stroke="#d40000" stroke-width="6"/>' + t + "</svg>";
+  }
+
+  /* ---------- 画面要素 ---------- */
+  var $ = function (id) { return document.getElementById(id); };
+  var cal = $("cal"), yearSel = $("yearSel"), monthSel = $("monthSel");
+  var now = new Date();
+  var cur = { y: now.getFullYear(), m: now.getMonth() + 1 };
+  if (cur.y < YEAR_MIN) cur.y = YEAR_MIN;
+  if (cur.y > YEAR_MAX) cur.y = YEAR_MAX;
+
+  for (var y = YEAR_MIN; y <= YEAR_MAX; y++) {
+    var o = document.createElement("option"); o.value = y; yearSel.appendChild(o);
+  }
+  for (var m = 1; m <= 12; m++) {
+    var o2 = document.createElement("option"); o2.value = m; monthSel.appendChild(o2);
+  }
+  function refreshSelectLabels() {
+    // 記録がある月には「●」を付けて、過去の出勤簿が分かるようにする
+    Array.prototype.forEach.call(yearSel.options, function (op) {
+      var yy = +op.value, has = false;
+      for (var i = 1; i <= 12; i++) { var r = data.records[ymKey(yy, i)]; if (r && Object.keys(r).length) { has = true; break; } }
+      op.textContent = yy + (has ? " ●" : "");
+    });
+    Array.prototype.forEach.call(monthSel.options, function (op) {
+      var r = data.records[ymKey(cur.y, +op.value)];
+      op.textContent = op.value + (r && Object.keys(r).length ? " ●" : "");
+    });
+    yearSel.value = cur.y; monthSel.value = cur.m;
+  }
+
+  function render() {
+    refreshSelectLabels();
+    var y = cur.y, m = cur.m, key = ymKey(y, m);
+    var rec = data.records[key] || {};
+    var hol = holidaysOf(y);
+    var first = new Date(y, m - 1, 1).getDay();
+    var days = new Date(y, m, 0).getDate();
+    var html = "";
+    WEEK.forEach(function (w, i) {
+      html += '<div class="wd' + (i === 0 ? " sun" : i === 6 ? " sat" : "") + '" role="columnheader">' + w + "</div>";
+    });
+    for (var i = 0; i < first; i++) html += '<div class="blank"></div>';
+    var isThisMonth = now.getFullYear() === y && now.getMonth() + 1 === m;
+    for (var d = 1; d <= days; d++) {
+      var wd = (first + d - 1) % 7;
+      var hn = hol[m + "-" + d];
+      var r = rec[d];
+      var cls = "day" + (wd === 0 ? " sun" : wd === 6 ? " sat" : "") + (hn ? " hol" : "") + (r ? " stamped" : "") + (isThisMonth && now.getDate() === d ? " today" : "");
+      var label = m + "月" + d + "日 " + WEEK[wd] + "曜日" + (hn ? " " + hn : "") + (r ? " 押印済み" : " 未押印");
+      html += '<button type="button" class="' + cls + '" data-d="' + d + '" aria-label="' + label + '">' +
+        '<div class="num">' + d + '<span style="font-size:.9rem;margin-left:4px">(' + WEEK[wd] + ")</span></div>" +
+        '<div class="holname">' + (hn || "") + "</div>" +
+        '<div class="slot">' + (r ? stampSVG(r.name) : '<div class="empty">未押印</div>') + "</div></button>";
+    }
+    var rest = (7 - ((first + days) % 7)) % 7;
+    for (var j = 0; j < rest; j++) html += '<div class="blank"></div>';
+    cal.innerHTML = html;
+
+    var cnt = Object.keys(rec).length;
+    $("countNum").textContent = cnt;
+    $("whoName").textContent = data.name || "（未設定）";
+    $("pTitle").textContent = "出勤簿　" + y + "年 " + m + "月";
+    $("pName").textContent = data.name || "";
+    $("pCount").textContent = cnt;
+    $("pFoot").textContent = "印刷日：" + now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日";
+    document.title = "出勤簿 " + y + "年" + m + "月";
+  }
+
+  /* ---------- 押印・取り消し ---------- */
+  var lastAction = null, toastTimer = null;
+  function showToast(msg, undo) {
+    $("toastMsg").textContent = msg;
+    lastAction = undo;
+    $("toastUndo").style.display = undo ? "" : "none";
+    $("toast").classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { $("toast").classList.remove("show"); lastAction = null; }, 6000);
+  }
+  $("toastUndo").addEventListener("click", function () {
+    if (lastAction) lastAction();
+    $("toast").classList.remove("show"); lastAction = null;
+  });
+
+  function setStamp(y, m, d, value) {
+    var key = ymKey(y, m);
+    data.records[key] = data.records[key] || {};
+    if (value) data.records[key][d] = value; else delete data.records[key][d];
+    if (!Object.keys(data.records[key]).length) delete data.records[key];
+    save();
+  }
+
+  cal.addEventListener("click", function (e) {
+    var cell = e.target.closest(".day");
+    if (!cell) return;
+    var d = +cell.dataset.d, y = cur.y, m = cur.m;
+    var rec = (data.records[ymKey(y, m)] || {})[d];
+    if (!data.name) { openSettings(true); return; }
+    if (!rec) {
+      var v = { name: data.name, at: new Date().toISOString() };
+      setStamp(y, m, d, v);
+      render();
+      var svg = cal.querySelector('.day[data-d="' + d + '"] .slot svg');
+      if (svg) svg.classList.add("stamp-anim");
+      showToast(m + "月" + d + "日に印鑑を押しました。", function () { setStamp(y, m, d, null); render(); });
+    } else {
+      askConfirm(m + "月" + d + "日の印鑑を取り消しますか？", function () {
+        setStamp(y, m, d, null);
+        render();
+        showToast(m + "月" + d + "日の印鑑を取り消しました。", function () { setStamp(y, m, d, rec); render(); });
+      });
+    }
+  });
+
+  /* ---------- 確認ダイアログ ---------- */
+  var confirmCb = null;
+  function askConfirm(msg, cb, yesLabel) {
+    $("cMsg").textContent = msg; confirmCb = cb;
+    $("cYes").textContent = yesLabel || "はい、取り消す";
+    $("confirmOv").classList.add("show"); $("cNo").focus();
+  }
+  function closeConfirm() { $("confirmOv").classList.remove("show"); confirmCb = null; }
+  $("cNo").addEventListener("click", closeConfirm);
+  $("cYes").addEventListener("click", function () { var cb = confirmCb; closeConfirm(); if (cb) cb(); });
+
+  /* ---------- 月の移動 ---------- */
+  function go(y, m) {
+    if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
+    if (y < YEAR_MIN || y > YEAR_MAX) return;
+    cur.y = y; cur.m = m; render();
+  }
+  $("prevBtn").addEventListener("click", function () { go(cur.y, cur.m - 1); });
+  $("nextBtn").addEventListener("click", function () { go(cur.y, cur.m + 1); });
+  $("todayBtn").addEventListener("click", function () { go(now.getFullYear(), now.getMonth() + 1); });
+  yearSel.addEventListener("change", function () { go(+yearSel.value, cur.m); });
+  monthSel.addEventListener("change", function () { go(cur.y, +monthSel.value); });
+
+  /* ---------- 印刷 ---------- */
+  $("printBtn").addEventListener("click", function () { window.print(); });
+
+  /* ---------- 設定 ---------- */
+  function updatePreview() { $("namePreview").innerHTML = stampSVG($("nameInput").value.trim() || "印"); }
+  function openSettings(first) {
+    $("nameInput").value = data.name || "";
+    updatePreview();
+    $("backupArea").style.display = first ? "none" : "";
+    $("setOv").classList.add("show");
+    $("nameInput").focus();
+  }
+  $("nameInput").addEventListener("input", updatePreview);
+  $("nameSave").addEventListener("click", function () {
+    var v = $("nameInput").value.trim();
+    if (!v) { alert("名前を入力してください。"); $("nameInput").focus(); return; }
+    data.name = v; save(); render();
+    $("setOv").classList.remove("show");
+    showToast("名前を「" + v + "」に設定しました。", null);
+  });
+  $("setClose").addEventListener("click", function () { $("setOv").classList.remove("show"); });
+  $("settingBtn").addEventListener("click", function () { openSettings(false); });
+
+  $("exportBtn").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    var t = new Date();
+    a.href = URL.createObjectURL(blob);
+    a.download = "出勤簿_バックアップ_" + t.getFullYear() + ("0" + (t.getMonth() + 1)).slice(-2) + ("0" + t.getDate()).slice(-2) + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  $("importBtn").addEventListener("click", function () { $("importFile").click(); });
+  $("importFile").addEventListener("change", function () {
+    var f = this.files[0]; if (!f) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var d = JSON.parse(reader.result);
+        if (!d || typeof d.records !== "object") throw new Error();
+        askConfirm("ファイルの記録を読み込みます。今の記録は置き換わります。よろしいですか？", function () {
+          data = { name: d.name || data.name, records: d.records };
+          save(); render(); $("setOv").classList.remove("show");
+          showToast("記録を読み込みました。", null);
+        }, "はい、読み込む");
+      } catch (e) { alert("このファイルは読み込めませんでした。"); }
+    };
+    reader.readAsText(f);
+    this.value = "";
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { closeConfirm(); if (data.name) $("setOv").classList.remove("show"); }
+  });
+
+  render();
+  if (!data.name) openSettings(true);
+})();
+</script>
+</body>
+</html>
