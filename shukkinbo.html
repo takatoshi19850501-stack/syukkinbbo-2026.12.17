@@ -190,7 +190,7 @@
   @media (max-width: 600px) { .chol-form { grid-template-columns: 1fr; } }
 
   /* ===== 印刷専用 ===== */
-  .print-head, .print-foot { display: none; }
+  .print-head { display: none; }
 
   @media (max-width: 760px) {
     html { font-size: 17px; }
@@ -214,11 +214,6 @@
     .print-head h2 { margin: 0; font-size: 20pt; }
     .print-head .meta { font-size: 13pt; text-align: right; }
     .print-head .meta b { font-size: 15pt; }
-    .approve { display: flex; border: 1.5px solid #000; }
-    .approve div { width: 22mm; text-align: center; border-left: 1.5px solid #000; }
-    .approve div:first-child { border-left: 0; }
-    .approve span { display: block; font-size: 9pt; border-bottom: 1.5px solid #000; padding: 1mm 0; }
-    .approve i { display: block; height: 18mm; }
     .cal { border: 1.5px solid #000; background: #000; gap: 1px; }
     .day { min-height: 0; height: 25mm; padding: 1.5mm 2mm; box-shadow: none !important; }
     .day.stamped { background: #fff; }
@@ -230,7 +225,6 @@
     .slot { width: 17mm; height: 17mm; bottom: 1.5mm; }
     .slot .empty { display: none; }
     .stamp-anim { animation: none; }
-    .print-foot { display: block; margin-top: 3mm; font-size: 10pt; text-align: right; }
   }
 </style>
 </head>
@@ -274,16 +268,10 @@
       <h2 id="pTitle">出勤簿</h2>
       <div class="meta" style="text-align:left;margin-top:2mm"><span id="pCompanyWrap">会社名：<b id="pCompany"></b>　　</span>氏名：<b id="pName"></b>　　出勤日数：<b id="pCount"></b> 日</div>
     </div>
-    <div class="approve">
-      <div><span>承認</span><i></i></div>
-      <div><span>確認</span><i></i></div>
-      <div><span>本人</span><i></i></div>
-    </div>
   </div>
 
   <div class="cal" id="cal" role="grid"></div>
 
-  <div class="print-foot" id="pFoot"></div>
 
   <p class="hint">出勤した日の「日付」を押すと、印鑑が押されます。<br>もう一度押すと、取り消しできます。</p>
 
@@ -702,7 +690,6 @@
     $("pTitle").textContent = "出勤簿　" + y + "年 " + m + "月";
     $("pName").textContent = data.name || "";
     $("pCount").textContent = cnt;
-    $("pFoot").textContent = "印刷日：" + now.getFullYear() + "年" + (now.getMonth() + 1) + "月" + now.getDate() + "日";
     document.title = "出勤簿 " + y + "年" + m + "月";
   }
 
@@ -837,18 +824,11 @@
     // 見出し
     txt("出勤簿　" + y0 + "年 " + m0 + "月", M, M + 9, 9, "#111", true);
     var info = (data.company ? "会社名：" + data.company + "　　" : "") + "氏名：" + (data.name || "") + "　　出勤日数：" + cnt + " 日";
-    fitTxt(info, M, M + 19, 5, 190, "#111", false);
-    // 承認欄
-    var bw = 22, bx = W - M - bw * 3, by = M - 2;
-    c.strokeStyle = "#000"; c.lineWidth = 0.4;
-    ["承認", "確認", "本人"].forEach(function (l, i) {
-      c.strokeRect(bx + i * bw, by, bw, 6); c.strokeRect(bx + i * bw, by + 6, bw, 18);
-      txt(l, bx + i * bw + bw / 2, by + 4.4, 3.4, "#111", false, "center");
-    });
+    fitTxt(info, M, M + 19, 5, W - M * 2, "#111", false);
 
     // カレンダー
     var gx = M, gy = 37, gw = W - M * 2, hh = 7;
-    var footH = 7, rowH = (H - M - footH - gy - hh) / weeks, colW = gw / 7;
+    var footH = 0, rowH = (H - M - footH - gy - hh) / weeks, colW = gw / 7;
     var wdBg = ["#b80000", "#333", "#333", "#333", "#333", "#333", "#0040a8"];
     for (var i = 0; i < 7; i++) {
       c.fillStyle = wdBg[i]; c.fillRect(gx + i * colW, gy, colW, hh);
@@ -885,8 +865,6 @@
     for (var k = 0; k <= 7; k++) { c.beginPath(); c.moveTo(gx + k * colW, gy); c.lineTo(gx + k * colW, gy + hh + rowH * weeks); c.stroke(); }
     for (var k2 = 0; k2 <= weeks; k2++) { c.beginPath(); c.moveTo(gx, gy + hh + k2 * rowH); c.lineTo(gx + gw, gy + hh + k2 * rowH); c.stroke(); }
     c.lineWidth = 0.5; c.strokeRect(gx, gy, gw, hh + rowH * weeks);
-    var t = new Date();
-    txt("印刷日：" + t.getFullYear() + "年" + (t.getMonth() + 1) + "月" + t.getDate() + "日", W - M, H - M + 1, 3.4, "#111", false, "right");
     return cv;
   }
   function makePdfFile() {
